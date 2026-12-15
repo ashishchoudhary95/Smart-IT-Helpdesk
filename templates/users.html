@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="mb-0">People directory</h3>
+    <span class="text-muted small">{{ employees|length }} employees registered</span>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Employee</th>
+          <th>Department</th>
+          <th>Employee ID</th>
+          <th>Registered on</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in employees %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ e.name }}</div>
+            <div class="small text-muted">{{ e.email }}</div>
+          </td>
+          <td>{{ m.category_badge(e.department) }}</td>
+          <td class="small">{{ e.employee_code or '—' }}</td>
+          <td class="small text-muted">{{ e.created_at|dt }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center text-muted py-5">No employees yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

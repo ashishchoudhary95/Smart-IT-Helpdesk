@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="mb-0">Tickets</h3>
+    <span class="text-muted small">
+      {{ tickets|length }} result{{ 's' if tickets|length != 1 else '' }}
+    </span>
+  </div>
+  <a href="{{ url_for('new_ticket') }}" class="btn btn-primary">+ Report a Problem</a>
+</div>
+
+<!-- Filter / search panel -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label small fw-semibold" for="q">Search</label>
+        <input type="text" class="form-control form-control-sm" id="q" name="q"
+               placeholder="Ticket #, subject, description..." value="{{ filters.q }}">
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="category">Category</label>
+        <select class="form-select form-select-sm" name="category" id="category">
+          <option value="">All categories</option>
+          {% for c in categories %}
+          <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="priority">Priority</label>
+        <select class="form-select form-select-sm" name="priority" id="priority">
+          <option value="">All priorities</option>
+          {% for p in priorities %}
+          <option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="status">Status</label>
+        <select class="form-select form-select-sm" name="status" id="status">
+          <option value="">All statuses</option>
+          {% for s in statuses %}
+          <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      {% if current_user().is_engineer() %}
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="scope">View</label>
+        <select class="form-select form-select-sm" name="scope" id="scope">
+          <option value="all" {% if filters.scope == 'all' %}selected{% endif %}>All tickets</option>
+          <option value="mine" {% if filters.scope == 'mine' %}selected{% endif %}>Assigned to me</option>
+          <option value="unassigned" {% if filters.scope == 'unassigned' %}selected{% endif %}>Unassigned</option>
+        </select>
+      </div>
+      {% endif %}
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="sort">Sort by</label>
+        <select class="form-select form-select-sm" name="sort" id="sort">
+          <option value="created" {% if filters.sort == 'created' %}selected{% endif %}>Date raised</option>
+          <option value="priority" {% if filters.sort == 'priority' %}selected{% endif %}>Priority</option>
+          <option value="title" {% if filters.sort == 'title' %}selected{% endif %}>Subject</option>
+          <option value="status" {% if filters.sort == 'status' %}selected{% endif %}>Status</option>
+        </select>
+      </div>
+
+      <div class="col-3 col-md-2">
+        <label class="form-label small fw-semibold" for="order">Order</label>
+        <select class="form-select form-select-sm" name="order" id="order">
+          <option value="desc" {% if filters.order == 'desc' %}selected{% endif %}>Newest first</option>
+          <option value="asc" {% if filters.order == 'asc' %}selected{% endif %}>Oldest first</option>
+        </select>
+      </div>
+
+      <div class="col-9 col-md-2 d-flex gap-2">
+        <button class="btn btn-primary btn-sm flex-fill" type="submit">Apply</button>
+        <a href="{{ url_for('list_tickets') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Ticket</th>
+          <th>Subject</th>
+          {% if current_user().is_engineer() %}<th>Reported by</th>{% endif %}
+          <th>Category</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Assigned to</th>
+          <th>Raised on</th>
+          <th class="text-end">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr class="clickable-row" data-href="{{ url_for('ticket_detail', ticket_number=t.ticket_number) }}">
+          <td class="small fw-semibold text-primary">{{ t.ticket_number }}</td>
+          <td style="max-width: 340px;">
+            <span class="text-truncate d-block">{{ t.title }}</span>
+          </td>
+          {% if current_user().is_engineer() %}
+          <td class="small">{{ t.reported_by.name }}<br><span class="text-muted">{{ t.reported_by.department }}</span></td>
+          {% endif %}
+          <td>{{ m.category_badge(t.category) }}</td>
+          <td>{{ m.priority_badge(t.priority) }}</td>
+          <td>{{ m.status_badge(t.status) }}</td>
+          <td class="small">{{ t.assigned_to.name if t.assigned_to else '—' }}</td>
+          <td class="small text-muted">{{ t.created_at|dt }}</td>
+          <td class="text-end small text-muted">{{ m.sla_hint(t) }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="10" class="text-center text-muted py-5">
+            No tickets match your filters.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

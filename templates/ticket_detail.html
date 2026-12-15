@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+
+{% block content %}
+<!-- Breadcrumb + header -->
+<nav aria-label="breadcrumb" class="small mb-2">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('list_tickets') }}">Tickets</a></li>
+    <li class="breadcrumb-item active">{{ ticket.ticket_number }}</li>
+  </ol>
+</nav>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+      <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="ticket-number">{{ ticket.ticket_number }}</span>
+          {{ m.priority_badge(ticket.priority) }}
+          {{ m.status_badge(ticket.status) }}
+        </div>
+        <h4 class="mb-1">{{ ticket.title }}</h4>
+        <div class="text-muted small">
+          {{ ticket.category }} &middot; Reported {{ ticket.created_at|dt }}
+          {% if ticket.resolved_at %} &middot; Resolved {{ ticket.resolved_at|dt }}{% endif %}
+        </div>
+      </div>
+      <div class="text-end small text-muted">
+        {{ m.sla_hint(ticket) }}<br>
+        Response: <strong>{{ ticket.response_time_seconds()|duration }}</strong><br>
+        Resolution: <strong>{{ ticket.resolution_time_seconds()|duration }}</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- ============ Left column: details + timeline ============ -->
+  <div class="col-lg-8">
+    <!-- Description -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold">Problem description</div>
+      <div class="card-body">
+        <p class="mb-0" style="white-space: pre-line;">{{ ticket.description }}</p>
+      </div>
+    </div>
+
+    <!-- Troubleshooting -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold">Troubleshooting notes</div>
+      <div class="card-body">
+        {% if ticket.troubleshooting %}
+        <p class="mb-3" style="white-space: pre-line;">{{ ticket.troubleshooting }}</p>
+        {% else %}
+        <p class="text-muted mb-3">No troubleshooting notes yet.</p>
+        {% endif %}
+
+        {% if current_user().is_engineer() %}
+        <form method="post" action="{{ url_for('add_notes', ticket_number=ticket.ticket_number) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="form-label small fw-semibold" for="troubleshooting">Update troubleshooting notes</label>
+          <textarea class="form-control mb-2" id="troubleshooting" name="troubleshooting" rows="3"
+                    placeholder="Steps taken, findings, root-cause analysis...">{{ ticket.troubleshooting or '' }}</textarea>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Save notes</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Resolution (visible once resolved) -->
+    {% if ticket.resolution_notes %}
+    <div class="card shadow-sm mb-4 border-success">
+      <div class="card-header bg-white fw-semibold text-success">Resolution</div>
+      <div class="card-body" style="white-space: pre-line;">{{ ticket.resolution_notes }}</div>
+    </div>
+    {% endif %}
+
+    <!-- Activity timeline -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold">Activity timeline</div>
+      <div class="card-body">
+        <ul class="timeline mb-0">
+          {% for a in ticket.activity|reverse %}
+          <li class="timeline-item">
+            <div class="d-flex justify-content-between align-items-start">
+              <div>
+                <span class="fw-semibold small">{{ a.action }}</span>
+                {% if a.details %}
+                <div class="small text-muted" style="white-space: pre-line;">{{ a.details }}</div>
+                {% endif %}
+              </div>
+              <small class="text-muted text-nowrap ms-3">{{ a.timestamp|dt }}</small>
+            </div>
+          </li>
+          {% else %}
+          <li class="text-muted">No activity recorded yet.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <!-- Add a comment (everyone) -->
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Add a comment</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('add_comment', ticket_number=ticket.ticket_number) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea class="form-control mb-2" name="comment" rows="3" required minlength="5"
+                    placeholder="Updates for the reporter or the engineer..."></textarea>
+          <button class="btn btn-primary btn-sm" type="submit">Post comment</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Right column: people + engineer actions ============ -->
+  <div class="col-lg-4">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold">People &amp; ownership</div>
+      <div class="card-body py-3">
+        <div class="mb-3">
+          <div class="small text-muted">Reported by</div>
+          <div class="fw-semibold">{{ ticket.reported_by.name }}</div>
+          <div class="small text-muted">{{ ticket.reported_by.department }} &middot; {{ ticket.reported_by.email }}</div>
+        </div>
+        <div>
+          <div class="small text-muted">Assigned engineer</div>
+          <div class="fw-semibold">{{ ticket.assigned_to.name if ticket.assigned_to else 'Not assigned yet' }}</div>
+          {% if ticket.assigned_to %}<div class="small text-muted">{{ ticket.assigned_to.email }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% if current_user().is_engineer() %}
+    <div class="card shadow-sm mb-4 border-primary">
+      <div class="card-header bg-white fw-semibold">Engineer actions</div>
+      <div class="card-body">
+        <!-- Assign -->
+        <label class="form-label small fw-semibold" for="assignSelect">Assign engineer</label>
+        <form method="post" action="{{ url_for('assign_ticket', ticket_number=ticket.ticket_number) }}" class="input-group mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <select class="form-select form-select-sm" name="engineer_id" id="assignSelect" required>
+            <option value="">Select engineer...</option>
+            {% for e in engineers %}
+            <option value="{{ e.id }}" {% if ticket.assigned_to_id == e.id %}selected{% endif %}>{{ e.name }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Assign</button>
+        </form>
+
+        <!-- Status -->
+        <label class="form-label small fw-semibold" for="statusSelect">Change status</label>
+        <form method="post" action="{{ url_for('update_status', ticket_number=ticket.ticket_number) }}" class="input-group mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <select class="form-select form-select-sm" name="status" id="statusSelect">
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if ticket.status == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Set</button>
+        </form>
+
+        {% if ticket.status != 'Resolved' %}
+        <!-- Mark resolved -->
+        <label class="form-label small fw-semibold" for="resolutionNotes">Mark as resolved</label>
+        <form method="post" action="{{ url_for('resolve_ticket', ticket_number=ticket.ticket_number) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea class="form-control form-control-sm mb-2" id="resolutionNotes" name="resolution_notes"
+                    rows="3" required minlength="10"
+                    placeholder="What fixed the issue, and any follow-up needed..."></textarea>
+          <textarea class="form-control form-control-sm mb-2" name="troubleshooting"
+                    rows="2" placeholder="Optional: preliminary troubleshooting steps"></textarea>
+          <button class="btn btn-success btn-sm w-100" type="submit">
+            Resolve ticket
+          </button>
+        </form>
+        {% endif %}
+
+        <div class="d-flex gap-2 mt-3">
+          {% if ticket.status != 'Closed' %}
+          <form method="post" action="{{ url_for('close_ticket', ticket_number=ticket.ticket_number) }}" class="flex-fill">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-secondary btn-sm w-100" type="submit">Close</button>
+          </form>
+          {% endif %}
+          {% if ticket.status in ['Resolved', 'Closed'] %}
+          <form method="post" action="{{ url_for('reopen_ticket', ticket_number=ticket.ticket_number) }}" class="flex-fill">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-warning btn-sm w-100" type="submit">Re-open</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+      {% if ticket.status in ['Resolved', 'Closed'] %}
+      <div class="card shadow-sm mb-4">
+        <div class="card-body">
+          <form method="post" action="{{ url_for('reopen_ticket', ticket_number=ticket.ticket_number) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <p class="small text-muted mb-2">Still facing the problem?</p>
+            <button class="btn btn-outline-warning btn-sm w-100" type="submit">Re-open this ticket</button>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

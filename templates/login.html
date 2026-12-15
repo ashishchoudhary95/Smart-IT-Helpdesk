@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in &middot; Smart IT Helpdesk{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center" style="min-height: 70vh;">
+  <div class="col-11 col-sm-9 col-md-6 col-lg-4">
+    <div class="card shadow auth-card">
+      <div class="card-body p-4">
+        <div class="text-center mb-4">
+          <div class="brand-mark mx-auto mb-2">IT</div>
+          <h4 class="mb-0 fw-bold">Smart IT Helpdesk</h4>
+          <p class="text-muted small mb-0">Sign in to raise or resolve support tickets</p>
+        </div>
+
+        <form method="post" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="mb-3">
+            <label class="form-label" for="email">Work email</label>
+            <input type="email" class="form-control" id="email" name="email"
+                   placeholder="you@company.com" value="{{ request.form.get('email','') }}" required>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="password">Password</label>
+            <input type="password" class="form-control" id="password" name="password" required>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 mb-3">Sign in</button>
+        </form>
+
+        <div class="text-center small">
+          New employee? <a href="{{ url_for('register') }}">Create an account</a>
+        </div>
+
+        <hr>
+        <div class="small text-muted">
+          <strong>Demo accounts</strong><br>
+          Engineer &nbsp;&middot;&nbsp; anita@techcorp.com / Engineer@123<br>
+          Employee &middot;&nbsp; rahul@techcorp.com / Employee@123
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

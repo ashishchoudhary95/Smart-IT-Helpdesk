@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+
+{% block content %}
+
+{% if current_user().is_engineer() %}
+  <!-- ======================= ENGINEER DASHBOARD ======================= -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="mb-0">Engineer Command Center</h3>
+      <span class="text-muted small">Queue overview, triage and your active workload</span>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    {% set cards = [
+      ('Open &amp; unassigned', stats.open_unassigned, 'info', 'Unassigned tickets waiting for triage'),
+      ('Assigned to me', stats.assigned_to_me, 'warning', 'Tickets you are working on'),
+      ('Resolved by me', stats.my_resolved, 'success', 'Tickets you have resolved'),
+      ('Critical open', stats.critical_open, 'danger', 'Critical priority, still active'),
+      ('Total active', stats.total_open, 'secondary', 'All tickets not yet resolved')
+    ] %}
+    {% for label, value, color, tip in cards %}
+    <div class="col-6 col-md-4 col-xl">
+      <div class="card stat-card h-100">
+        <a href="{{ url_for('list_tickets', status='Open' if label.startswith('Open') else '', priority='Critical' if label.startswith('Critical') else '') }}"
+           class="stretched-link text-decoration-none"></a>
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <span class="stat-label">{{ label|safe }}</span>
+            <span class="stat-dot bg-{{ color }}"></span>
+          </div>
+          <div class="stat-value">{{ value }}</div>
+          <small class="text-muted">{{ tip }}</small>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="row g-4">
+    <!-- Triage queue -->
+    <div class="col-lg-7">
+      <div class="card shadow-sm mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center bg-white">
+          <span class="fw-semibold">Triage queue &mdash; unassigned tickets</span>
+          <a href="{{ url_for('list_tickets', scope='unassigned') }}" class="small">View all</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <tbody>
+              {% for t in unassigned %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('ticket_detail', ticket_number=t.ticket_number) }}" class="fw-semibold text-dark">
+                    {{ t.title }}
+                  </a>
+                  <div class="small text-muted">
+                    {{ t.ticket_number }} &middot; {{ t.reported_by.name }} &middot; {{ t.created_at|dt }}
+                  </div>
+                </td>
+                <td class="text-end">{{ m.priority_badge(t.priority) }}</td>
+              </tr>
+              {% else %}
+              <tr><td class="text-center text-muted py-4">Nice! No tickets waiting to be assigned.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- My active tickets -->
+      <div class="card shadow-sm">
+        <div class="card-header d-flex justify-content-between align-items-center bg-white">
+          <span class="fw-semibold">Your active tickets</span>
+          <a href="{{ url_for('list_tickets', scope='mine') }}" class="small">View all</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <tbody>
+              {% for t in my_tickets %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('ticket_detail', ticket_number=t.ticket_number) }}" class="fw-semibold text-dark">
+                    {{ t.title }}
+                  </a>
+                  <div class="small text-muted">{{ t.ticket_number }} &middot; {{ t.category }} &middot; {{ t.created_at|dt }}</div>
+                </td>
+                <td class="text-end">{{ m.priority_badge(t.priority) }}</td>
+                <td class="text-end">{{ m.status_badge(t.status) }}</td>
+              </tr>
+              {% else %}
+              <tr><td class="text-center text-muted py-4">No active tickets assigned to you.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: priority workload + recent -->
+    <div class="col-lg-5">
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">Active tickets by priority</div>
+        <div class="card-body">
+          {% set priority_groups = tickets_by_priority %}
+          {% for p in ['Critical', 'High', 'Medium', 'Low'] %}
+            {% set count = priority_groups.get(p, 0) %}
+            {% set max_c = priority_groups.values()|max if priority_groups.values() else 1 %}
+            {% set width = (count / max_c * 100)|round|int if max_c > 0 else 0 %}
+            <div class="mb-3">
+              <div class="d-flex justify-content-between small mb-1">
+                <span class="fw-semibold pr-text pr-{{ p.lower() }}">{{ p }}</span>
+                <span class="text-muted">{{ count }} {% if count == 1 %}ticket{% else %}tickets{% endif %}</span>
+              </div>
+              <div class="progress" style="height: 8px;">
+                <div class="progress-bar bg-{{ {'Critical':'danger','High':'warning','Medium':'primary','Low':'secondary'}[p] }}"
+                     style="width: {{ width }}%"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-white fw-semibold">Latest tickets (all)</div>
+        <ul class="list-group list-group-flush small">
+          {% for t in recent %}
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <a href="{{ url_for('ticket_detail', ticket_number=t.ticket_number) }}" class="text-truncate text-decoration-none">
+              {{ t.ticket_number }} &middot; {{ t.title[:42] }}{% if t.title|length > 42 %}...{% endif %}
+            </a>
+            {{ m.status_badge(t.status) }}
+          </li>
+          {% else %}
+          <li class="list-group-item text-muted text-center py-4">No tickets yet.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+{% else %}
+  <!-- ======================= EMPLOYEE DASHBOARD ======================= -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="mb-0">Welcome back, {{ current_user().name }}</h3>
+      <span class="text-muted small">Here is what is happening with your requests</span>
+    </div>
+    <a href="{{ url_for('new_ticket') }}" class="btn btn-primary">+ Report a Problem</a>
+  </div>
+
+  <div class="row g-3 mb-4">
+    {% set cards = [
+      ('Active tickets', stats.my_active, 'primary', 'Open / Assigned / In Progress'),
+      ('Resolved', stats.my_resolved, 'success', 'Fixed and awaiting your confirmation'),
+      ('Closed', stats.my_closed, 'secondary', 'Archived after completion'),
+      ('Total raised', stats.my_total, 'info', 'Every ticket you have ever raised'),
+      ('Critical active', stats.my_critical, 'danger', 'High-priority issues still open'), 
+    ] %}
+    {% for label, value, color, tip in cards %}
+    <div class="col-6 col-md-4 col-xl">
+      <div class="card stat-card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <span class="stat-label">{{ label }}</span>
+            <span class="stat-dot bg-{{ color }}"></span>
+          </div>
+          <div class="stat-value">{{ value }}</div>
+          <small class="text-muted">{{ tip }}</small>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center bg-white">
+      <span class="fw-semibold">My recent tickets</span>
+      <a href="{{ url_for('list_tickets') }}" class="small">View all tickets</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Ticket</th>
+            <th>Subject</th>
+            <th>Category</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Raised on</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in my_tickets %}
+          <tr class="clickable-row" data-href="{{ url_for('ticket_detail', ticket_number=t.ticket_number) }}">
+            <td class="fw-semibold text-primary">{{ t.ticket_number }}</td>
+            <td>{{ t.title[:60] }}{% if t.title|length > 60 %}...{% endif %}</td>
+            <td>{{ m.category_badge(t.category) }}</td>
+            <td>{{ m.priority_badge(t.priority) }}</td>
+            <td>{{ m.status_badge(t.status) }}</td>
+            <td class="text-muted">{{ t.created_at|dt }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-5">
+            You have not raised any tickets yet. <a href="{{ url_for('new_ticket') }}">Report your first problem.</a>
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+{% endblock %}
